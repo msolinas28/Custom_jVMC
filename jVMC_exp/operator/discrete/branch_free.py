@@ -127,9 +127,13 @@ class Operator(BaseOperator):
 
     def _get_list_of_strings(self):
         """
-        Flatten the operator tree into a list of operator strings.
-        Each operator string is an OperatorString (list subclass) of leaf operators
-        to be applied sequentially, with a scale attribute.
+        Flatten the transpose of the operator tree into a list of operator strings.
+        Each operator string is an OperatorString (list subclass) of transposed leaf
+        operators to be applied sequentially, with a scale attribute.
+
+        The strings describe the transpose, :math:`(AB)^T=B^TA^T`, so that applying them to
+        :math:`s` gives the connected configurations :math:`s'` with the matrix elements
+        :math:`\\langle s|\\hat O|s'\\rangle` needed by the local estimator.
 
         Returns: List of OperatorString objects
         """
@@ -163,8 +167,8 @@ class Operator(BaseOperator):
                         out = []
                         for left_string in left:
                             for right_string in right:
-                                # Combine the operators from both strings
-                                combined = OperatorString(left_string + right_string)
+                                # Combine the operators from both strings, in reverse order for the transpose
+                                combined = OperatorString(right_string + left_string)
                                 # Multiply the prefactors
                                 combined._scale.extend(left_string._scale)
                                 combined._scale.extend(right_string._scale)
@@ -180,8 +184,8 @@ class Operator(BaseOperator):
                     strings_stack.append(lst)
 
                 else:
-                    # Leaf operator: wrap in an OperatorString
-                    op_string = OperatorString([node])
+                    # Leaf operator: wrap its transpose in an OperatorString
+                    op_string = OperatorString([_TransposedOperator(node)])
                     strings_stack.append([op_string])
 
         return strings_stack[0]
@@ -443,6 +447,37 @@ class IdentityOperator(Operator):
     @property
     def map(self):
         return np.arange(self.l_dim, dtype=np.int32)
+
+
+class _TransposedOperator(Operator):
+    """
+    Transpose of the elementary operator ``O``. Raises ``ValueError`` if the transpose is not \
+    branch-free, i.e. if two local states with nonzero matrix elements have the same image.
+    """
+
+    def __init__(self, O: Operator):
+        super().__init__(O.l_dim, O.idx, O.diag, O.fermionic, O.spin)
+
+        nonzero = np.flatnonzero(O.mat_els)
+        images = O.map[nonzero]
+        if len(np.unique(images)) != len(nonzero):
+            raise ValueError(
+                f"The transpose of the operator {type(O).__name__} on site {O.idx} is not branch-free."
+            )
+
+        # Local states without a preimage are mapped to themselves, with a vanishing matrix element
+        self._map = np.arange(len(O.map), dtype=np.int32)
+        self._mat_els = np.zeros_like(O.mat_els)
+        self._map[images] = nonzero
+        self._mat_els[images] = O.mat_els[nonzero]
+
+    @property
+    def mat_els(self):
+        return self._mat_els
+
+    @property
+    def map(self):
+        return self._map
 
 
 class _Creation(Operator):

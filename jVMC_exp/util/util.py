@@ -202,7 +202,7 @@ def matrix_to_jvmc_operator(
     local_basis = [
         np.eye(2, dtype=global_defs.DT_OPERATORS_CPX),
         np.array([[0.0, 1.0], [1.0, 0.0]], dtype=global_defs.DT_OPERATORS_CPX),
-        np.array([[0.0, 1.0j], [-1.0j, 0.0]], dtype=global_defs.DT_OPERATORS_CPX),
+        np.array([[0.0, -1.0j], [1.0j, 0.0]], dtype=global_defs.DT_OPERATORS_CPX),
         np.array([[1.0, 0.0], [0.0, -1.0]], dtype=global_defs.DT_OPERATORS_CPX),
     ]
     jvmc_basis = [

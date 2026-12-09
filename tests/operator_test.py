@@ -102,9 +102,9 @@ def _dense_matrix_from_operator(operator, configs, state_from_config):
 
     dim = configs.shape[0]
     H = np.zeros((dim, dim), dtype=np.complex128)
-    for col, _ in enumerate(configs):
-        for row_config, mat_el in zip(sp[col], mat_els[col]):
-            H[state_from_config(row_config), col] += mat_el
+    for row, _ in enumerate(configs):
+        for col_config, mat_el in zip(sp[row], mat_els[row]):
+            H[row, state_from_config(col_config)] += mat_el
     return H
 
 
@@ -331,6 +331,34 @@ class TestOperator(unittest.TestCase):
             O_loc = H.get_O_loc(s, psi)
             O_loc_ref = make_H().get_O_loc(s, psi)
             self.assertTrue(np.allclose(O_loc, O_loc_ref))
+
+    def test_O_loc_complex_and_non_hermitian(self):
+        L_chain = 3
+        basis = jnp.asarray(
+            list(product((0, 1), repeat=L_chain)), dtype=global_defs.DT_SAMPLES
+        )
+        psi = NQS(nets.CpxRBM(num_hidden=3, bias=False), L_chain, 2**8, seed=3)
+        psi.parameters = 0.4 * random.normal(
+            random.PRNGKey(1), psi.parameters_flat.shape
+        )
+        amplitudes = np.exp(np.asarray(psi(basis)))
+
+        hopping = (0.3 + 0.4j) * op.Creation(0) * op.Annihilation(2)
+        hopping += (0.3 - 0.4j) * op.Creation(2) * op.Annihilation(0)
+        operators = {
+            "SigmaY": op.SigmaY(0),
+            "SigmaX*SigmaY": op.SigmaX(0) * op.SigmaY(1),
+            "SigmaPlus": op.SigmaPlus(0),
+            "Creation*Annihilation": op.Creation(0) * op.Annihilation(2),
+            "complex hopping": hopping,
+        }
+
+        # (O psi)(s) / psi(s) with the matrix of to_sparse
+        for name, operator in operators.items():
+            with self.subTest(operator=name):
+                M = np.asarray(operator.to_dense(basis))
+                O_loc = np.asarray(operator.get_O_loc(basis, psi))
+                self.assertTrue(np.allclose(O_loc, (M @ amplitudes) / amplitudes))
 
     def test_callable_prefactors(self):
         t = 0.3

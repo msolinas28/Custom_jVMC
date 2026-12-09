@@ -1,8 +1,25 @@
 # Discrete operators: `get_O_loc` measures the transpose of the operator
 
+**Status: fixed on 2026-12-09** (on branch `ptvmc`, on top of `3870ad4`). The fix differs from the
+patch at the end of this note: only the transposed strings are compiled, so there is a single set
+of arrays and no second compile.
+
+- `_get_list_of_strings` (`branch_free.py`) builds the transpose of the operator: products are
+  combined as `right_string + left_string`, and every leaf is wrapped in `_TransposedOperator`
+  (inverse map over the nonzero matrix elements, `ValueError` if the transpose is not branch-free).
+- `get_conn_elements` / `_get_conn_elements` now return rows, `⟨s|O|s'⟩`, like NetKet's
+  `get_conn`. `get_O_loc` and `Infidelity` use them unchanged.
+- `to_sparse` puts the input configuration in the row and the connected one in the column.
+- `matrix_to_jvmc_operator` uses the standard σy `[[0, -1j], [1j, 0]]`.
+- Tests: `_dense_matrix_from_operator` in `tests/operator_test.py` fills rows;
+  `test_O_loc_complex_and_non_hermitian` compares `get_O_loc` with `(to_dense(basis) @ ψ) / ψ`.
+- Still to do: a test that `to_sparse(matrix_to_jvmc_operator(U)) == U`, and re-running
+  `examples/infidelity_optimization.ipynb`.
+
+The rest of this note is the original analysis.
+
 Findings from 2026-11-03, against commit `d52b4e9` plus the uncommitted operator-folder changes of
-that day (documentation, `SigmaPlus`/`SigmaMinus` swap, `return NotImplemented`). Status: **not
-fixed yet**, kept for later because it changes results. A tested patch is at the end.
+that day (documentation, `SigmaPlus`/`SigmaMinus` swap, `return NotImplemented`).
 
 **`matrix_to_jvmc_operator` is part of this fix** (decided on 2026-11-06, util round). The helper
 builds `matrixᵀ` today (its σy basis element is σyᵀ, `jVMC_exp/util/util.py`, `local_basis`), and
