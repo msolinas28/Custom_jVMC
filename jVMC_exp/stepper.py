@@ -169,7 +169,9 @@ class AbstractAdaptiveStepper(AbstractStepper):
     clipped to ``[min_step, max_step]``, where :math:`p` is the order of the error estimate. The
     step is accepted if :math:`\\epsilon<1`, or if :math:`\\Delta t` is not larger than
     ``min_step``; otherwise it is made again from the same :math:`y` with :math:`\\Delta t'`. A
-    non-finite error, i.e. a right-hand side that is NaN or infinite, raises ``RuntimeError``.
+    non-finite error, i.e. a right-hand side that is NaN or infinite, rejects the step and retries it
+    with :math:`\\Delta t/5` (clipped to ``min_step``). Once :math:`\\Delta t` is at ``min_step``, or if
+    there is no ``min_step``, it raises ``RuntimeError``.
 
     Args:
         * ``error_order``: Order :math:`p` of the error estimate, i.e. the order of the *lower* \
@@ -259,8 +261,12 @@ class AbstractAdaptiveStepper(AbstractStepper):
         """
         update_diff = norm_function(dy_low - dy_high)
         if not jnp.isfinite(update_diff):
+            # A non-finite stage, e.g. an importance weight that overflows at too large a step, is a rejected
+            # step: retry with dt / 5. Without a min_step, or at min_step, it is an error.
+            if self.min_step > 0 and self.dt > self.min_step:
+                return False, float(_clip(0.2 * self.dt, self.min_step, self.max_step))
             raise RuntimeError(
-                f"Adaptive step control got a non-finite error estimate ({update_diff}). "
+                f"Adaptive step control got a non-finite error estimate ({update_diff}) at dt = {self.dt}. "
                 "The right-hand side of the ODE is NaN or inf -- check the solver"
             )
 
